@@ -1,0 +1,11 @@
+tasks.register('test') {
+	group = 'verification'
+	description = 'Runs the shared tests and each loader test task.'
+	dependsOn ':common:test', ':fabric:test', ':neoforge:test'
+}
+
+tasks.register('build') {
+	group = 'build'
+	description = 'Builds the Fabric and NeoForge jars.'
+	dependsOn ':fabric:build', ':neoforge:build'
+}

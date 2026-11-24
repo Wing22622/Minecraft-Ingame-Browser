@@ -1,0 +1,82 @@
+plugins {
+	id 'java-library'
+	id 'net.neoforged.gradle.userdev' version '7.1.39'
+}
+
+version = project.version
+group = project.group
+
+base {
+	archivesName = 'ingame-browser-neoforge'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+sourceSets.main.resources.srcDir(project(':common').file('src/main/resources'))
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Modrinth'
+				url = 'https://api.modrinth.com/maven'
+			}
+		}
+		filter {
+			includeGroup 'maven.modrinth'
+		}
+	}
+}
+
+dependencies {
+	implementation "net.neoforged:neoforge:${project.neo_version}"
+	compileOnly "maven.modrinth:rinku:3.0.5-26.3-neoforge"
+	implementation project(':common')
+}
+
+runs {
+	configureEach {
+		systemProperty 'forge.logging.markers', 'REGISTRIES'
+		systemProperty 'forge.logging.console.level', 'info'
+		workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+		modSource project.sourceSets.main
+	}
+	client {
+	}
+}
+
+tasks.withType(ProcessResources).configureEach {
+	var replaceProperties = [
+		minecraft_version      : minecraft_version,
+		minecraft_version_range: minecraft_version_range,
+		neo_version            : neo_version,
+		mod_id                 : mod_id,
+		mod_name               : mod_name,
+		mod_version            : project.version
+	]
+	inputs.properties replaceProperties
+	filesMatching(['META-INF/neoforge.mods.toml']) {
+		expand replaceProperties
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 25
+}
+
+tasks.named('test') {
+	dependsOn ':common:test'
+}
+
+tasks.named('jar') {
+	from(project(':common').sourceSets.main.output.classesDirs)
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+	dependsOn ':common:classes'
+}

@@ -1,0 +1,79 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version '1.19.4'
+}
+
+version = project.version
+group = project.group
+
+base {
+	archivesName = 'ingame-browser-fabric'
+}
+
+repositories {
+	mavenCentral()
+	maven {
+		name = 'DimasKama'
+		url = 'https://maven.dimaskama.net/releases'
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		'ingame-browser' {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	runs {
+		client {
+			vmArgs '-Xmx2G'
+		}
+	}
+}
+
+sourceSets.main.resources.srcDir(project(':common').file('src/main/resources'))
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.dimaskama:mcef-modern:${project.mcef_version}"
+	compileOnly "me.friwi:jcef-api:${project.jcef_api_version}"
+	clientCompileOnly "me.friwi:jcef-api:${project.jcef_api_version}"
+	implementation project(':common')
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+	options.encoding = 'UTF-8'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+	withSourcesJar()
+}
+
+tasks.named('test') {
+	dependsOn ':common:test'
+}
+
+tasks.named('jar') {
+	from(project(':common').sourceSets.main.output.classesDirs)
+	from(rootProject.file('LICENSE')) {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+	dependsOn ':common:classes'
+}
