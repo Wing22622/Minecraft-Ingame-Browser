@@ -2,7 +2,7 @@
 
 A client-only browser overlay for Minecraft. Press a key while you are playing and a Chromium window opens over the world. Type an address or a search, watch a page, then move and resize the window. The layout is saved with the instance.
 
-The same overlay is built for Fabric and NeoForge on **26.3**, and for NeoForge on **1.20.1**. The 1.20.1 project is `neoforge-1.20.1`. It does not replace the 26.3 `neoforge` project.
+The same overlay is built for Fabric and NeoForge on **26.3**, and for both Fabric and NeoForge on **1.20.1**. The 1.20.1 projects are `fabric-1.20.1` and `neoforge-1.20.1`. They do not replace the 26.3 `fabric` and `neoforge` projects.
 
 Mod id: `ingame-browser`
 
@@ -32,10 +32,19 @@ Do not install Rinku and MCEF Modern in the same instance. They both embed Chrom
 
 - Minecraft Java Edition **1.20.1**
 - Java **17**
+
+Fabric:
+
+- Fabric Loader **0.20.1** (latest stable loader meta lists for 1.20.1)
+- Fabric API **0.92.12+1.20.1** (Modrinth version id `rvI2dfzR`, file `fabric-api-0.92.12+1.20.1.jar`)
+- [MCEF](https://modrinth.com/mod/mcef) **2.1.6-1.20.1** Fabric, file `mcef-fabric-2.1.6-1.20.1.jar` (Modrinth version id `klnKzTHB`, published 2024-10-20). This is a different file from the Forge jar.
+
+NeoForge:
+
 - NeoForge **1.20.1-47.1.106** (`net.neoforged:forge:1.20.1-47.1.106`, the last 1.20.1 build on maven.neoforged.net; userdev and installer both returned HTTP 200, maven lastUpdated 2024-05-28). NeoForge's own docs recommend Forge for 1.20.1 because this line is frozen. This port is NeoForge anyway.
 - [MCEF](https://modrinth.com/mod/mcef) **2.1.6-1.20.1**, file `mcef-forge-2.1.6-1.20.1.jar` (Modrinth version id `x91l6OKB`). CinemaMod tags that file as Forge. It was built from MCEF's 1.20.1 `neoforge` project against `net.neoforged:forge`, and NeoForge 1.20.1 still registers itself as mod id `forge`, which is the dependency that jar declares (`[47.0.1,)`).
 
-Rinku **3.0.4** has 1.20.1 Forge and Fabric files and no NeoForge 1.20.1 file, so it is not the backend for this jar. Do not install Rinku and MCEF in the same instance.
+MCEF Modern has no 1.20.1 build. Rinku **3.0.4** has 1.20.1 Forge and Fabric files and no NeoForge 1.20.1 file, and it is not a dependency of either 1.20.1 jar. Do not install Rinku and MCEF in the same instance.
 
 ## Install
 
@@ -50,6 +59,12 @@ Rinku **3.0.4** has 1.20.1 Forge and Fabric files and no NeoForge 1.20.1 file, s
 1. Install NeoForge 26.3.0.115 on a Minecraft 26.3 instance.
 2. Put Rinku `3.0.5` for NeoForge 26.3 and `ingame-browser-neoforge-1.0.0.jar` in `mods`.
 3. Launch once with a network connection. Rinku downloads its JCEF runtime into `rinku-libraries/`.
+
+### 1.20.1 Fabric
+
+1. Install Fabric Loader 0.20.1 on a Minecraft 1.20.1 instance. Run it with Java 17.
+2. Put Fabric API `0.92.12+1.20.1`, `mcef-fabric-2.1.6-1.20.1.jar`, and `ingame-browser-fabric-1.20.1-1.0.0.jar` in the instance `mods` folder.
+3. Launch once with a network connection. MCEF downloads Chromium into `mods/mcef-libraries/`. This mod's layout file is `config/ingame-browser.json`.
 
 ### 1.20.1 NeoForge
 
@@ -116,7 +131,15 @@ The 1.20.1 port is a separate Gradle build so it can stay on Java 17 and NeoGrad
 ./gradlew test build
 ```
 
-The installable jar is `neoforge-1.20.1/build/libs/ingame-browser-neoforge-1.20.1-1.0.0.jar`. Put that file in `mods`. NeoForge 1.20.1 runs SRG member names, so `build` remaps the compiled jar onto those names. `ingame-browser-neoforge-1.20.1-1.0.0-dev.jar` is the Mojmap compile output and is not installed. Compilation uses the Mojmap artifact `com.cinemamod:mcef-neoforge:2.1.6-1.20.1`. The running game needs the reobfuscated Modrinth file `mcef-forge-2.1.6-1.20.1.jar` next to this mod. MCEF is not packed inside the mod jar.
+The NeoForge installable jar is `neoforge-1.20.1/build/libs/ingame-browser-neoforge-1.20.1-1.0.0.jar`. Put that file in `mods`. NeoForge 1.20.1 runs SRG member names, so `build` remaps the compiled jar onto those names. `ingame-browser-neoforge-1.20.1-1.0.0-dev.jar` is the Mojmap compile output and is not installed. Compilation uses the Mojmap artifact `com.cinemamod:mcef-neoforge:2.1.6-1.20.1`. The running game needs the reobfuscated Modrinth file `mcef-forge-2.1.6-1.20.1.jar` next to this mod. MCEF is not packed inside the mod jar.
+
+The Fabric 1.20.1 port is also its own Gradle build. Loom 1.19.4 is Java 25 bytecode, so this target uses Loom 1.10.5, the newest release whose plugin classes are Java 17. From `fabric-1.20.1`, with `JAVA_HOME` pointing at a Java 17 JDK:
+
+```bash
+./gradlew test build
+```
+
+The installable jar is `fabric-1.20.1/build/libs/ingame-browser-fabric-1.20.1-1.0.0.jar` (Loom's remapped intermediary jar). Do not install a `-dev` or `-sources` jar. Compilation uses official Mojmap and `modCompileOnly` of `com.cinemamod:mcef-fabric:2.1.6-1.20.1`, which Loom remaps from intermediary for the compiler. The running game needs `mcef-fabric-2.1.6-1.20.1.jar`, not the Forge file and not Rinku. MCEF is not packed inside the mod jar.
 
 The shared tests do not launch Minecraft. They check config load/save (including opacity 0 and a hidden frame), layout clamping, the two minimum sizes, framebuffer scale, which mode receives typing, the Windows set-1 scan codes used for non-character keys, and that both language files carry the same keys the key binds register.
 
@@ -148,9 +171,21 @@ The 1.20.1 NeoForge target, verified 2026-11-26:
 | Gradle | 8.8 (its own wrapper under `neoforge-1.20.1`) |
 | MCEF | 2.1.6-1.20.1, player file `mcef-forge-2.1.6-1.20.1.jar` |
 
-Fabric's 26.3 example pins Loom `1.19-SNAPSHOT`. `1.19.4` is the published stable release used here. NeoForge and NeoGradle versions for 26.3 are the ones in `NeoForgeMDKs/MDK-26.3-NeoGradle`. Rinku `3.0.5-26.3-neoforge` is the published Modrinth release for Minecraft 26.3; MCEF Modern has no NeoForge build for 26.3. MCEF 2.1.6 is the 1.20.1 browser library because Rinku 3.0.4 publishes Forge and Fabric files for that game version and no NeoForge file.
+The 1.20.1 Fabric target, verified 2026-11-26:
 
-Shared code (layout, config, opacity, keys, addresses) lives in `common`. `fabric` and `neoforge` are the 26.3 loader projects. `neoforge-1.20.1` compiles that same common source with Java 17. The shared classes are packed into each mod jar. The browser libraries are not.
+| Piece | Version |
+| --- | --- |
+| Minecraft | 1.20.1 |
+| Java | 17 |
+| Fabric Loader | 0.20.1 |
+| Fabric API | 0.92.12+1.20.1 |
+| Loom | 1.10.5 (Java 17; Loom 1.19.4 is Java 25) |
+| Gradle | 8.12.1 (its own wrapper under `fabric-1.20.1`; Loom 1.10.5 requires 8.12+) |
+| MCEF | 2.1.6-1.20.1, player file `mcef-fabric-2.1.6-1.20.1.jar` |
+
+Fabric's 26.3 example pins Loom `1.19-SNAPSHOT`. `1.19.4` is the published stable release used for 26.3. NeoForge and NeoGradle versions for 26.3 are the ones in `NeoForgeMDKs/MDK-26.3-NeoGradle`. Rinku `3.0.5-26.3-neoforge` is the published Modrinth release for Minecraft 26.3; MCEF Modern has no NeoForge build for 26.3 and no 1.20.1 build. The 1.20.1 ports use CinemaMod MCEF 2.1.6. Rinku 3.0.4 publishes Forge and Fabric files for 1.20.1 and no NeoForge file, and neither 1.20.1 jar depends on it.
+
+Shared code (layout, config, opacity, keys, addresses) lives in `common`. `fabric` and `neoforge` are the 26.3 loader projects. `fabric-1.20.1` and `neoforge-1.20.1` each compile that same common source with Java 17. The shared classes are packed into each mod jar. The browser libraries are not.
 
 ## Keyboard
 
@@ -160,7 +195,7 @@ On Fabric, letters arrive as SDL text. MCEF's key-down event leaves Java's `KeyE
 
 On NeoForge, Rinku translates the SDL key to the GLFW-style code its JCEF build expects and leaves the scan code at 0 so that runtime can derive the platform key. The overlay forwards `sendKeyPress`, `sendKeyRelease`, and `sendKeyTyped` the way Rinku's own screen does. Browser-control shortcuts inside Rinku (Ctrl+R, zoom, Alt+arrows) are turned off so those keys reach the page.
 
-Minecraft 1.20.1 reads the keyboard through GLFW, so the 26.3 Windows AWT scan-code fill is not used. MCEF 2.1.6 (java-cef commit `a78e832`) passes the GLFW key as both `keyCode` and `keyChar`, plus the GLFW scan code, into native `N_SendKeyEvent`. On Windows that native code remaps the GLFW key to a set-1 scan code (`glfwGetKeyScancode` for Backspace) and calls `MapVirtualKey`. On Linux and macOS it special-cases Backspace, Delete, Enter, Escape, Tab, and the arrows. This port forwards `keyPressed`, `keyReleased`, and `charTyped` the way MCEF's example screen does. Numpad Enter is sent as Enter, because Linux and macOS do not special-case the numpad key. On Linux, Home, End, Page Up, Page Down, and Insert are sent as X11 keysyms, because those keys miss the special-case list and the fallback treats the key character as a keysym. macOS keeps the GLFW codes for those five keys: MCEF's macOS fallback only maps printable characters, which is the same limit as MCEF's own example. `useBrowserControls(false)` leaves Ctrl+R, zoom, and Alt+arrows to the page.
+Minecraft 1.20.1 reads the keyboard through GLFW, so the 26.3 Windows AWT scan-code fill is not used. MCEF 2.1.6 (java-cef commit `a78e832`) passes the GLFW key as both `keyCode` and `keyChar`, plus the GLFW scan code, into native `N_SendKeyEvent`. On Windows that native code remaps the GLFW key to a set-1 scan code (`glfwGetKeyScancode` for Backspace) and calls `MapVirtualKey`. On Linux and macOS it special-cases Backspace, Delete, Enter, Escape, Tab, and the arrows. Both 1.20.1 ports forward `keyPressed`, `keyReleased`, and `charTyped` the way MCEF's example screen does. Numpad Enter is sent as Enter, because Linux and macOS do not special-case the numpad key. On Linux, Home, End, Page Up, Page Down, and Insert are sent as X11 keysyms, because those keys miss the special-case list and the fallback treats the key character as a keysym. macOS keeps the GLFW codes for those five keys: MCEF's macOS fallback only maps printable characters, which is the same limit as MCEF's own example. `useBrowserControls(false)` leaves Ctrl+R, zoom, and Alt+arrows to the page.
 
 ## What a launch here showed
 
