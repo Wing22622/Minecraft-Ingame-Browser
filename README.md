@@ -35,7 +35,7 @@ Do not install Rinku and MCEF Modern in the same instance. They both embed Chrom
 
 Fabric:
 
-- Fabric Loader **0.20.1** (latest stable loader meta lists for 1.20.1)
+- Fabric Loader **0.19.3** or newer. The jar declares `>=0.19.3`. The build still compiles against 0.20.1, which was the latest stable loader when this target was added. The mod only calls `FabricLoader.getConfigDir()`, which 0.19.3 already provides.
 - Fabric API **0.92.12+1.20.1** (Modrinth version id `rvI2dfzR`, file `fabric-api-0.92.12+1.20.1.jar`)
 - [MCEF](https://modrinth.com/mod/mcef) **2.1.6-1.20.1** Fabric, file `mcef-fabric-2.1.6-1.20.1.jar` (Modrinth version id `klnKzTHB`, published 2024-10-20). This is a different file from the Forge jar.
 
@@ -62,7 +62,7 @@ MCEF Modern has no 1.20.1 build. Rinku **3.0.4** has 1.20.1 Forge and Fabric fil
 
 ### 1.20.1 Fabric
 
-1. Install Fabric Loader 0.20.1 on a Minecraft 1.20.1 instance. Run it with Java 17.
+1. Install Fabric Loader 0.19.3 or newer on a Minecraft 1.20.1 instance. Run it with Java 17.
 2. Put Fabric API `0.92.12+1.20.1`, `mcef-fabric-2.1.6-1.20.1.jar`, and `ingame-browser-fabric-1.20.1-1.0.0.jar` in the instance `mods` folder.
 3. Launch once with a network connection. MCEF downloads Chromium into `mods/mcef-libraries/`. This mod's layout file is `config/ingame-browser.json`.
 
@@ -171,13 +171,13 @@ The 1.20.1 NeoForge target, verified 2026-11-26:
 | Gradle | 8.8 (its own wrapper under `neoforge-1.20.1`) |
 | MCEF | 2.1.6-1.20.1, player file `mcef-forge-2.1.6-1.20.1.jar` |
 
-The 1.20.1 Fabric target, verified 2026-11-26:
+The 1.20.1 Fabric target, verified 2026-11-26. The published loader floor was lowered to 0.19.3 on 2026-12-06 so an existing 0.19.3 pack can load the jar.
 
 | Piece | Version |
 | --- | --- |
 | Minecraft | 1.20.1 |
 | Java | 17 |
-| Fabric Loader | 0.20.1 |
+| Fabric Loader | 0.19.3 or newer at runtime (`fabric.mod.json`); the Gradle compile classpath is still 0.20.1 |
 | Fabric API | 0.92.12+1.20.1 |
 | Loom | 1.10.5 (Java 17; Loom 1.19.4 is Java 25) |
 | Gradle | 8.12.1 (its own wrapper under `fabric-1.20.1`; Loom 1.10.5 requires 8.12+) |
