@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "ingame-browser",
+  "version": "${version}",
+  "name": "In-Game Browser",
+  "description": "Client-side Chromium overlay for Fabric 1.20.1. Open it while playing, browse https pages, and keep the window where you put it. Requires MCEF.",
+  "license": "MIT",
+  "environment": "client",
+  "accessWidener": "ingame-browser.accesswidener",
+  "entrypoints": {
+    "client": [
+      "dev.ingamebrowser.client.IngameBrowserClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "1.20.1",
+    "java": ">=17",
+    "fabric-api": ">=0.92.12+1.20.1",
+    "mcef": ">=2.1.6-1.20.1"
+  }
+}

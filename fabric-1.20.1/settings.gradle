@@ -1,0 +1,19 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		gradlePluginPortal()
+		mavenCentral()
+	}
+}
+
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
+// Separate from the 26.3 root. That build uses Loom 1.19.4, which is compiled for Java 25.
+// This target stays on Java 17, so it uses Loom 1.10.5, the newest Loom release whose plugin
+// classes are Java 17.
+rootProject.name = 'ingame-browser-fabric-1.20.1'

@@ -1,0 +1,160 @@
+plugins {
+	id 'java-library'
+	id 'net.neoforged.gradle.userdev' version '7.0.163'
+}
+
+version = project.version
+group = project.group
+
+base {
+	archivesName = 'ingame-browser-neoforge-1.20.1'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(17)
+	}
+}
+
+// Shared overlay code stays in ../common. It is compiled here for Java 17 so the
+// 26.3 common module can keep its Java 25 release.
+def commonDir = file('../common')
+sourceSets.main.java.srcDir(commonDir.toPath().resolve('src/main/java'))
+sourceSets.main.resources.srcDir(commonDir.toPath().resolve('src/main/resources'))
+
+repositories {
+	mavenCentral()
+	maven {
+		name = 'NeoForge'
+		url = 'https://maven.neoforged.net/releases'
+	}
+	maven {
+		name = 'MinecraftForge'
+		url = 'https://maven.minecraftforge.net/'
+	}
+	maven {
+		name = 'CinemaMod'
+		url = 'https://mcef-download.cinemamod.com/repositories/releases'
+	}
+}
+
+configurations {
+	reobfHelper
+	reobfTool
+}
+
+dependencies {
+	implementation "net.neoforged:forge:${project.neo_version}"
+	// Mojmap classes for compilation. Players install the SRG Modrinth jar, not this one.
+	compileOnly("com.cinemamod:mcef-neoforge:${project.mcef_version}") {
+		transitive = false
+	}
+	reobfHelper 'net.minecraftforge:srgutils:0.4.15'
+	reobfTool 'net.minecraftforge:ForgeAutoRenamingTool:1.0.2:all'
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+runs {
+	configureEach {
+		systemProperty 'forge.logging.markers', 'REGISTRIES'
+		systemProperty 'forge.logging.console.level', 'info'
+		workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+		modSource project.sourceSets.main
+	}
+	client {
+	}
+}
+
+tasks.withType(ProcessResources).configureEach {
+	var replaceProperties = [
+		mod_id                : mod_id,
+		mod_name              : mod_name,
+		mod_version           : project.version,
+		forge_version_range   : forge_version_range,
+		minecraft_version_range: minecraft_version_range,
+		mcef_version_range    : mcef_version_range
+	]
+	inputs.properties replaceProperties
+	filesMatching(['META-INF/mods.toml']) {
+		expand replaceProperties
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 17
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}
+
+tasks.named('jar', Jar) {
+	// Mojmap compile output. NeoForge 1.20.1 runs SRG member names, so this file is not installed.
+	archiveClassifier.set('dev')
+	from(commonDir.toPath().resolve('../LICENSE')) {
+		rename { 'LICENSE_ingame-browser-neoforge-1.20.1' }
+	}
+}
+
+def reobfClasses = layout.buildDirectory.dir('reobf-classes')
+def reobfMap = layout.buildDirectory.file('reobf/mojmap-to-srg.tsrg')
+def installableJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}.jar")
+
+tasks.register('compileReobfHelper', JavaCompile) {
+	source = fileTree('reobf') { include '**/*.java' }
+	classpath = configurations.reobfHelper
+	destinationDirectory = reobfClasses
+	options.release = 17
+	options.encoding = 'UTF-8'
+}
+
+tasks.register('createReobfMap', JavaExec) {
+	dependsOn 'compileReobfHelper', 'compileJava'
+	group = 'build'
+	description = 'Builds the official-to-SRG map NeoForge 1.20.1 production uses.'
+	classpath = files(reobfClasses, configurations.reobfHelper)
+	mainClass = 'ReobfMap'
+	def clientTxt = layout.projectDirectory.file('.gradle/caches/minecraft/versions/1.20.1/client.txt')
+	inputs.file(clientTxt)
+	outputs.file(reobfMap)
+	doFirst {
+		def tsrg = fileTree(layout.buildDirectory.dir('neoForm')) {
+			include '**/mergeMappings/output.tsrg'
+		}.singleFile
+		args = [
+			clientTxt.asFile.absolutePath,
+			tsrg.absolutePath,
+			reobfMap.get().asFile.absolutePath
+		]
+	}
+}
+
+tasks.register('reobfJar', JavaExec) {
+	dependsOn 'createReobfMap', 'jar'
+	group = 'build'
+	description = 'Remaps the dev jar onto SRG member names and writes the installable jar.'
+	classpath = configurations.reobfTool
+	mainClass = 'net.minecraftforge.fart.Main'
+	def devJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+	inputs.file(devJar)
+	inputs.file(reobfMap)
+	outputs.file(installableJar)
+	doFirst {
+		def minecraft = fileTree(layout.buildDirectory.dir('neoForm')) {
+			include '**/packRecomp/output.jar'
+		}.singleFile
+		args = [
+			'--input', devJar.get().asFile.absolutePath,
+			'--output', installableJar.get().asFile.absolutePath,
+			'--map', reobfMap.get().asFile.absolutePath,
+			'--lib', minecraft.absolutePath,
+			'--ann-fix'
+		]
+	}
+}
+
+tasks.named('assemble') {
+	dependsOn 'reobfJar'
+}

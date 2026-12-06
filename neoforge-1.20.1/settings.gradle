@@ -1,0 +1,18 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'NeoForge'
+			url = 'https://maven.neoforged.net/releases'
+		}
+		gradlePluginPortal()
+		mavenCentral()
+	}
+}
+
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
+// Separate build from the 26.3 root. That build pins NeoGradle userdev 7.1.39, and a
+// second copy of the same plugin id cannot use the 7.0 line this Minecraft version needs.
+rootProject.name = 'ingame-browser-neoforge-1.20.1'

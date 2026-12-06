@@ -1,0 +1,68 @@
+plugins {
+	id 'fabric-loom' version '1.10.5'
+}
+
+version = project.version
+group = project.group
+
+base {
+	archivesName = 'ingame-browser-fabric-1.20.1'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(17)
+	}
+}
+
+// Shared overlay code stays in ../common and is compiled here for Java 17.
+// Official Mojmap matches the 1.20.1 NeoForge client, so the screen and session
+// can use the same Minecraft and MCEF calls.
+def commonDir = file('../common')
+sourceSets.main.java.srcDir(commonDir.toPath().resolve('src/main/java'))
+
+loom {
+	accessWidenerPath = file('src/main/resources/ingame-browser.accesswidener')
+}
+
+repositories {
+	maven {
+		name = 'CinemaMod'
+		url = 'https://mcef-download.cinemamod.com/repositories/releases'
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Intermediary player jar. Loom remaps it to Mojmap on the compile classpath and does not pack it in.
+	modCompileOnly("com.cinemamod:mcef-fabric:${project.mcef_version}") {
+		transitive = false
+	}
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 17
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+}
+
+tasks.named('jar', Jar) {
+	from(commonDir.toPath().resolve('../LICENSE')) {
+		rename { 'LICENSE_ingame-browser-fabric-1.20.1' }
+	}
+}
