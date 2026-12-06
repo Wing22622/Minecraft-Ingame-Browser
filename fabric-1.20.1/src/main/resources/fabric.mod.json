@@ -6,6 +6,7 @@
   "description": "Client-side Chromium overlay for Fabric 1.20.1. Open it while playing, browse https pages, and keep the window where you put it. Requires MCEF.",
   "license": "MIT",
   "environment": "client",
+  "accessWidener": "ingame-browser.accesswidener",
   "entrypoints": {
     "client": [
       "dev.ingamebrowser.client.IngameBrowserClient"

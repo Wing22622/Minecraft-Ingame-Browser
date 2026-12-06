@@ -14,6 +14,8 @@ import dev.ingamebrowser.OverlayChrome;
 import dev.ingamebrowser.OverlayLayout;
 import dev.ingamebrowser.OverlayOpacity;
 import dev.ingamebrowser.PageScale;
+import dev.ingamebrowser.TabBar;
+import dev.ingamebrowser.TabState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,12 +32,19 @@ import java.util.List;
  * Game mode draws it on the HUD. Interact and layout open a screen that captures input.
  */
 public final class BrowserSession {
+	private static final class Page {
+		private MCEFBrowser browser;
+		private int pixelW = -1;
+		private int pixelH = -1;
+		private Throwable startFailed;
+		private String pendingUrl;
+	}
+
 	private ControlRouter.Mode mode = ControlRouter.Mode.HIDDEN;
-	private MCEFBrowser browser;
-	private int pixelW = -1;
-	private int pixelH = -1;
-	private Throwable startFailed;
-	private String pendingUrl;
+	private final List<Page> pages = new ArrayList<>();
+	private OverlayLayout.Rect tabStrip;
+	private boolean focusAddress;
+	private int noticeTicks;
 	private OverlayChrome.View view = OverlayChrome.view(OverlayLayout.defaults(), 1, 1, true);
 
 	public ControlRouter.Mode mode() {
@@ -42,15 +52,52 @@ public final class BrowserSession {
 	}
 
 	public MCEFBrowser browser() {
-		return browser;
+		Page page = activePage();
+		return page == null ? null : page.browser;
 	}
 
 	public int pixelWidth() {
-		return Math.max(1, pixelW);
+		Page page = activePage();
+		return Math.max(1, page == null ? 1 : page.pixelW);
 	}
 
 	public int pixelHeight() {
-		return Math.max(1, pixelH);
+		Page page = activePage();
+		return Math.max(1, page == null ? 1 : page.pixelH);
+	}
+
+	public boolean hitTabs(double x, double y) {
+		TabState tabs = IngameBrowserClient.tabs;
+		TabBar.Hit hit = TabBar.hit(tabStrip, tabs == null ? 0 : tabs.size(), x, y);
+		if (hit == null || tabs == null) {
+			return false;
+		}
+		rememberActiveUrl();
+		switch (hit.part()) {
+			case NEW -> {
+				if (!tabs.addBlank()) {
+					noticeTicks = 80;
+				} else {
+					focusAddress = true;
+				}
+			}
+			case CLOSE -> {
+				if (tabs.close(hit.index()) && hit.index() < pages.size()) {
+					closeQuiet(pages.remove(hit.index()));
+				}
+			}
+			case TAB -> tabs.select(hit.index());
+		}
+		saveConfig();
+		return true;
+	}
+
+	public boolean takeAddressFocus() {
+		if (!focusAddress) {
+			return false;
+		}
+		focusAddress = false;
+		return true;
 	}
 
 	public OverlayChrome.View view() {
@@ -61,7 +108,7 @@ public final class BrowserSession {
 		mode = ControlRouter.toggleVisible(mode);
 		if (mode == ControlRouter.Mode.HIDDEN) {
 			saveUrl();
-			closeBrowser();
+			closeBrowsers();
 		}
 	}
 
@@ -89,7 +136,7 @@ public final class BrowserSession {
 		}
 		mode = ControlRouter.Mode.HIDDEN;
 		saveUrl();
-		closeBrowser();
+		closeBrowsers();
 	}
 
 	public void onScreenRemoved() {
@@ -129,36 +176,55 @@ public final class BrowserSession {
 	}
 
 	public OverlayChrome.View syncFrame(int guiWidth, int guiHeight, int framebufferWidth, int framebufferHeight) {
-		view = OverlayChrome.view(IngameBrowserClient.config.layout(), guiWidth, guiHeight, !IngameBrowserClient.config.chromeHidden());
-		ensureBrowser(framebufferWidth, framebufferHeight, guiWidth, guiHeight);
+		OverlayChrome.View base = OverlayChrome.view(IngameBrowserClient.config.layout(), guiWidth, guiHeight, !IngameBrowserClient.config.chromeHidden());
+		if (IngameBrowserClient.config.chromeHidden()) {
+			tabStrip = null;
+			view = base;
+		} else {
+			tabStrip = TabBar.strip(base.content());
+			OverlayLayout.Rect content = base.content();
+			OverlayLayout.Rect shifted = new OverlayLayout.Rect(
+				content.x(),
+				content.y() + TabBar.HEIGHT,
+				content.width(),
+				Math.max(1, content.height() - TabBar.HEIGHT)
+			);
+			view = new OverlayChrome.View(base.window(), shifted, base.grip(), base.slots(), base.slider());
+		}
+		syncPages(framebufferWidth, framebufferHeight, guiWidth, guiHeight);
 		resize(view.content(), framebufferWidth, framebufferHeight, guiWidth, guiHeight);
 		return view;
 	}
 
 	public String displayedUrl() {
-		try {
-			if (browser != null) {
-				String url = browser.getURL();
-				if (url != null && !url.isBlank() && !"about:blank".equals(url)) {
-					return url;
-				}
-			}
-		} catch (Throwable ignored) {
-			// The page has not published a URL yet.
+		Page page = activePage();
+		String live = liveUrl(page);
+		if (live != null) {
+			return live;
 		}
-		if (pendingUrl != null && !pendingUrl.isBlank()) {
-			return pendingUrl;
+		if (page != null && page.pendingUrl != null && !page.pendingUrl.isBlank() && !TabState.BLANK.equals(page.pendingUrl)) {
+			return page.pendingUrl;
 		}
-		return IngameBrowserClient.config.initialUrl();
+		TabState tabs = IngameBrowserClient.tabs;
+		if (tabs == null || TabState.BLANK.equals(tabs.activeUrl())) {
+			return "";
+		}
+		return tabs.activeUrl();
 	}
 
 	public void load(String url) {
-		pendingUrl = url;
+		Page page = activePage();
+		if (page != null) {
+			page.pendingUrl = url;
+		}
+		if (IngameBrowserClient.tabs != null) {
+			IngameBrowserClient.tabs.setActiveUrl(url);
+		}
 		IngameBrowserClient.config.setLastUrl(url);
-		if (browser != null) {
+		if (page != null && page.browser != null) {
 			try {
-				browser.loadURL(url);
-				pendingUrl = null;
+				page.browser.loadURL(url);
+				page.pendingUrl = null;
 			} catch (Throwable t) {
 				IngameBrowserClient.LOGGER.warn("Could not open {}", url, t);
 			}
@@ -167,16 +233,7 @@ public final class BrowserSession {
 	}
 
 	public void saveUrl() {
-		try {
-			if (browser != null) {
-				String url = browser.getURL();
-				if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-					IngameBrowserClient.config.setLastUrl(url);
-				}
-			}
-		} catch (Throwable ignored) {
-			// Keep the last URL we already stored.
-		}
+		rememberActiveUrl();
 		saveConfig();
 	}
 
@@ -191,26 +248,29 @@ public final class BrowserSession {
 	}
 
 	public void pressKey(int glfwKey, int scanCode, int modifiers) {
-		if (browser == null) {
+		MCEFBrowser page = browser();
+		if (page == null) {
 			return;
 		}
-		browser.sendKeyPress(McefKeyCodes.cefKey(glfwKey, McefKeyCodes.HOST), scanCode, modifiers);
-		browser.setFocus(true);
+		page.sendKeyPress(McefKeyCodes.cefKey(glfwKey, McefKeyCodes.HOST), scanCode, modifiers);
+		page.setFocus(true);
 	}
 
 	public void releaseKey(int glfwKey, int scanCode, int modifiers) {
-		if (browser == null) {
+		MCEFBrowser page = browser();
+		if (page == null) {
 			return;
 		}
-		browser.sendKeyRelease(McefKeyCodes.cefKey(glfwKey, McefKeyCodes.HOST), scanCode, modifiers);
+		page.sendKeyRelease(McefKeyCodes.cefKey(glfwKey, McefKeyCodes.HOST), scanCode, modifiers);
 	}
 
 	public void typeChar(char codePoint, int modifiers) {
-		if (browser == null || codePoint == 0) {
+		MCEFBrowser page = browser();
+		if (page == null || codePoint == 0) {
 			return;
 		}
-		browser.sendKeyTyped(codePoint, modifiers);
-		browser.setFocus(true);
+		page.sendKeyTyped(codePoint, modifiers);
+		page.setFocus(true);
 	}
 
 	public void render(GuiGraphics graphics, boolean captions) {
@@ -226,8 +286,12 @@ public final class BrowserSession {
 		drawBrowser(graphics, content, opacity);
 
 		Font font = Minecraft.getInstance().font;
-		if (chrome && !textureReady()) {
-			drawWrapped(graphics, font, statusMessage(), content.x() + 8, content.y() + 12, Math.max(20, content.width() - 16), paint(startFailed == null ? 0xFFE7E0D6 : 0xFFFFB4B4, opacity));
+		Page page = activePage();
+		if (chrome && !textureReady(page)) {
+			drawWrapped(graphics, font, statusMessage(page), content.x() + 8, content.y() + 12, Math.max(20, content.width() - 16), paint(page == null || page.startFailed == null ? 0xFFE7E0D6 : 0xFFFFB4B4, opacity));
+		}
+		if (chrome && tabStrip != null) {
+			drawTabs(graphics, font, opacity);
 		}
 
 		if (chrome && mode == ControlRouter.Mode.LAYOUT) {
@@ -303,12 +367,13 @@ public final class BrowserSession {
 		return OverlayOpacity.apply(argb, opacity);
 	}
 
-	private boolean textureReady() {
-		return browser != null && browser.getRenderer() != null && browser.getRenderer().getTextureID() != 0;
+	private boolean textureReady(Page page) {
+		return page != null && page.browser != null && page.browser.getRenderer() != null && page.browser.getRenderer().getTextureID() != 0;
 	}
 
 	private void drawBrowser(GuiGraphics graphics, OverlayLayout.Rect content, float opacity) {
-		if (!textureReady()) {
+		Page page = activePage();
+		if (!textureReady(page)) {
 			return;
 		}
 		int argb = paint(0xFFFFFFFF, opacity);
@@ -316,7 +381,7 @@ public final class BrowserSession {
 		if (alpha == 0) {
 			return;
 		}
-		int texture = browser.getRenderer().getTextureID();
+		int texture = page.browser.getRenderer().getTextureID();
 		Matrix4f matrix = graphics.pose().last().pose();
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
@@ -341,77 +406,177 @@ public final class BrowserSession {
 		RenderSystem.enableDepthTest();
 	}
 
-	private void ensureBrowser(int framebufferWidth, int framebufferHeight, int guiWidth, int guiHeight) {
-		if (browser != null || startFailed != null) {
+	private void drawTabs(GuiGraphics graphics, Font font, float opacity) {
+		TabState tabs = IngameBrowserClient.tabs;
+		if (tabs == null || tabStrip == null) {
 			return;
 		}
-		if (!MCEF.isInitialized()) {
-			return;
-		}
-		try {
-			String url = pendingUrl != null ? pendingUrl : IngameBrowserClient.config.initialUrl();
-			int width = PageScale.browserPixels(view.content().width(), framebufferWidth, guiWidth);
-			int height = PageScale.browserPixels(view.content().height(), framebufferHeight, guiHeight);
-			browser = MCEF.createBrowser(url, false, Math.max(1, width), Math.max(1, height));
-			browser.useBrowserControls(false);
-			browser.setCursorChangeListener(cursor -> {
-			});
-			try {
-				browser.setZoomLevel(0);
-			} catch (Throwable ignored) {
-				// Zoom stays at whatever CEF defaulted to.
+		graphics.fill(tabStrip.x(), tabStrip.y(), tabStrip.right(), tabStrip.bottom(), paint(0xFF1C1916, opacity));
+		for (int i = 0; i < tabs.size(); i++) {
+			OverlayLayout.Rect tab = TabBar.tab(tabStrip, i, tabs.size());
+			boolean current = i == tabs.active();
+			graphics.fill(tab.x(), tab.y(), tab.right(), tab.bottom(), paint(current ? 0xFF5C4632 : 0xFF2E2A26, opacity));
+			String label = TabState.BLANK.equals(tabs.url(i))
+				? Component.translatable("ingame-browser.tab_new").getString()
+				: tabs.url(i);
+			int textRight = tabs.size() > 1 ? TabBar.closeBox(tab).x() - 2 : tab.right() - 2;
+			graphics.enableScissor(tab.x() + 2, tab.y(), Math.max(tab.x() + 3, textRight), tab.bottom());
+			graphics.drawString(font, label, tab.x() + 3, tab.y() + 4, paint(0xFFF4EFE6, opacity));
+			graphics.disableScissor();
+			if (tabs.size() > 1) {
+				OverlayLayout.Rect box = TabBar.closeBox(tab);
+				graphics.drawString(font, "x", box.x() + 3, box.y() + 4, paint(0xFFFFD0C4, opacity));
 			}
-			pixelW = Math.max(1, width);
-			pixelH = Math.max(1, height);
-			pendingUrl = null;
-			IngameBrowserClient.LOGGER.info("Opened browser at {}", url);
-		} catch (Throwable t) {
-			startFailed = t;
-			IngameBrowserClient.LOGGER.error("MCEF failed to start", t);
+		}
+		OverlayLayout.Rect plus = TabBar.plus(tabStrip);
+		boolean full = !tabs.canAdd();
+		graphics.fill(plus.x(), plus.y(), plus.right(), plus.bottom(), paint(full ? 0xFF3A342C : 0xFFD0894A, opacity));
+		graphics.drawString(font, "+", plus.x() + 5, plus.y() + 4, paint(full ? 0xFF8A8178 : 0xFF1A140C, opacity));
+		if (noticeTicks > 0) {
+			noticeTicks--;
+			String fullText = Component.translatable("ingame-browser.tabs_full").getString();
+			graphics.drawString(font, fullText, tabStrip.x() + 4, tabStrip.y() + 4, paint(0xFFFFB4B4, opacity));
 		}
 	}
 
+	private void syncPages(int framebufferWidth, int framebufferHeight, int guiWidth, int guiHeight) {
+		TabState tabs = IngameBrowserClient.tabs;
+		if (tabs == null) {
+			return;
+		}
+		while (pages.size() > tabs.size()) {
+			closeQuiet(pages.remove(pages.size() - 1));
+		}
+		while (pages.size() < tabs.size()) {
+			pages.add(openPage(tabs.url(pages.size()), framebufferWidth, framebufferHeight, guiWidth, guiHeight));
+		}
+		for (int i = 0; i < pages.size(); i++) {
+			Page page = pages.get(i);
+			if (page.browser == null && page.startFailed == null) {
+				pages.set(i, openPage(tabs.url(i), framebufferWidth, framebufferHeight, guiWidth, guiHeight));
+			}
+		}
+	}
+
+	private Page openPage(String url, int framebufferWidth, int framebufferHeight, int guiWidth, int guiHeight) {
+		Page page = new Page();
+		page.pendingUrl = url;
+		if (!MCEF.isInitialized()) {
+			return page;
+		}
+		try {
+			int width = PageScale.browserPixels(view.content().width(), framebufferWidth, guiWidth);
+			int height = PageScale.browserPixels(view.content().height(), framebufferHeight, guiHeight);
+			page.browser = MCEF.createBrowser(url, false, Math.max(1, width), Math.max(1, height));
+			page.browser.useBrowserControls(false);
+			page.browser.setCursorChangeListener(cursor -> {
+			});
+			try {
+				page.browser.setZoomLevel(0);
+			} catch (Throwable ignored) {
+				// Zoom stays at whatever CEF defaulted to.
+			}
+			page.pixelW = Math.max(1, width);
+			page.pixelH = Math.max(1, height);
+			page.pendingUrl = null;
+			IngameBrowserClient.LOGGER.info("Opened browser at {}", url);
+		} catch (Throwable t) {
+			page.startFailed = t;
+			IngameBrowserClient.LOGGER.error("MCEF failed to start", t);
+		}
+		return page;
+	}
+
 	private void resize(OverlayLayout.Rect content, int framebufferWidth, int framebufferHeight, int guiWidth, int guiHeight) {
-		if (browser == null) {
+		Page page = activePage();
+		if (page == null || page.browser == null) {
 			return;
 		}
 		int width = PageScale.browserPixels(content.width(), framebufferWidth, guiWidth);
 		int height = PageScale.browserPixels(content.height(), framebufferHeight, guiHeight);
-		if (width == pixelW && height == pixelH) {
+		if (width == page.pixelW && height == page.pixelH) {
 			return;
 		}
-		browser.resize(width, height);
-		pixelW = width;
-		pixelH = height;
+		page.browser.resize(width, height);
+		page.pixelW = width;
+		page.pixelH = height;
 	}
 
-	private void closeBrowser() {
-		if (browser == null) {
+	private void closeBrowsers() {
+		for (Page page : pages) {
+			closeQuiet(page);
+		}
+		pages.clear();
+	}
+
+	private static void closeQuiet(Page page) {
+		if (page == null || page.browser == null) {
 			return;
 		}
 		try {
-			browser.setFocus(false);
-			browser.close();
+			page.browser.setFocus(false);
+			page.browser.close();
 		} catch (Throwable t) {
 			IngameBrowserClient.LOGGER.error("Could not close the browser", t);
 		}
-		browser = null;
-		pixelW = -1;
-		pixelH = -1;
-		startFailed = null;
+		page.browser = null;
+	}
+
+	private Page activePage() {
+		TabState tabs = IngameBrowserClient.tabs;
+		if (tabs == null) {
+			return null;
+		}
+		int index = tabs.active();
+		if (index < 0 || index >= pages.size()) {
+			return null;
+		}
+		return pages.get(index);
+	}
+
+	private String liveUrl(Page page) {
+		try {
+			if (page != null && page.browser != null) {
+				String url = page.browser.getURL();
+				if (url != null && !url.isBlank() && !TabState.BLANK.equals(url)) {
+					return url;
+				}
+			}
+		} catch (Throwable ignored) {
+			// The page has not published a URL yet.
+		}
+		return null;
+	}
+
+	private void rememberActiveUrl() {
+		Page page = activePage();
+		String url = liveUrl(page);
+		if (url == null || IngameBrowserClient.tabs == null) {
+			return;
+		}
+		if (url.startsWith("http://") || url.startsWith("https://")) {
+			IngameBrowserClient.tabs.setActiveUrl(url);
+			IngameBrowserClient.config.setLastUrl(url);
+		}
 	}
 
 	private void saveConfig() {
 		try {
+			rememberActiveUrl();
 			IngameBrowserClient.config.save();
+			if (IngameBrowserClient.tabs != null && IngameBrowserClient.config.file() != null) {
+				java.nio.file.Path file = IngameBrowserClient.config.file();
+				String merged = TabState.merge(java.nio.file.Files.readString(file), IngameBrowserClient.tabs);
+				java.nio.file.Files.writeString(file, merged);
+			}
 		} catch (Exception e) {
 			IngameBrowserClient.LOGGER.error("Could not save browser config", e);
 		}
 	}
 
-	private Component statusMessage() {
-		if (startFailed != null) {
-			return Component.translatable("ingame-browser.error", rootMessage(startFailed));
+	private Component statusMessage(Page page) {
+		if (page != null && page.startFailed != null) {
+			return Component.translatable("ingame-browser.error", rootMessage(page.startFailed));
 		}
 		if (!MCEF.isInitialized()) {
 			return Component.translatable("ingame-browser.loading", Component.translatable("ingame-browser.stage.initializing"));

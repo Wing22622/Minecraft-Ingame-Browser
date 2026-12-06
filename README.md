@@ -63,8 +63,10 @@ MCEF Modern has no 1.20.1 build. Rinku **3.0.4** has 1.20.1 Forge and Fabric fil
 ### 1.20.1 Fabric
 
 1. Install Fabric Loader 0.19.3 or newer on a Minecraft 1.20.1 instance. Run it with Java 17.
-2. Put Fabric API `0.92.12+1.20.1`, `mcef-fabric-2.1.6-1.20.1.jar`, and `ingame-browser-fabric-1.20.1-1.0.0.jar` in the instance `mods` folder.
+2. Put Fabric API `0.92.12+1.20.1`, `mcef-fabric-2.1.6-1.20.1.jar`, and `ingame-browser-fabric-1.20.1-1.1.0.jar` in the instance `mods` folder.
 3. Launch once with a network connection. MCEF downloads Chromium into `mods/mcef-libraries/`. This mod's layout file is `config/ingame-browser.json`.
+
+Version 1.1.0 of this Fabric jar follows the keys assigned in Controls for open, close, the game/page switch, and layout, including after those keys are rebound. The window chrome has a tab bar (hidden with Bare, restored with F7). New, close, and click-to-switch keep at least one tab and stop at 8. The open URLs and the active tab are stored in `config/ingame-browser.json` as `tabs` and `activeTab`.
 
 ### 1.20.1 NeoForge
 
@@ -139,7 +141,7 @@ The Fabric 1.20.1 port is also its own Gradle build. Loom 1.19.4 is Java 25 byte
 ./gradlew test build
 ```
 
-The installable jar is `fabric-1.20.1/build/libs/ingame-browser-fabric-1.20.1-1.0.0.jar` (Loom's remapped intermediary jar). Do not install a `-dev` or `-sources` jar. Compilation uses official Mojmap and `modCompileOnly` of `com.cinemamod:mcef-fabric:2.1.6-1.20.1`, which Loom remaps from intermediary for the compiler. The running game needs `mcef-fabric-2.1.6-1.20.1.jar`, not the Forge file and not Rinku. MCEF is not packed inside the mod jar.
+The installable jar is `fabric-1.20.1/build/libs/ingame-browser-fabric-1.20.1-1.1.0.jar` (Loom's remapped intermediary jar). Do not install a `-dev` or `-sources` jar. Compilation uses official Mojmap and `modCompileOnly` of `com.cinemamod:mcef-fabric:2.1.6-1.20.1`, which Loom remaps from intermediary for the compiler. The running game needs `mcef-fabric-2.1.6-1.20.1.jar`, not the Forge file and not Rinku. MCEF is not packed inside the mod jar.
 
 The shared tests do not launch Minecraft. They check config load/save (including opacity 0 and a hidden frame), layout clamping, the two minimum sizes, framebuffer scale, which mode receives typing, the Windows set-1 scan codes used for non-character keys, and that both language files carry the same keys the key binds register.
 
@@ -171,7 +173,7 @@ The 1.20.1 NeoForge target, verified 2026-11-26:
 | Gradle | 8.8 (its own wrapper under `neoforge-1.20.1`) |
 | MCEF | 2.1.6-1.20.1, player file `mcef-forge-2.1.6-1.20.1.jar` |
 
-The 1.20.1 Fabric target, verified 2026-11-26. The published loader floor was lowered to 0.19.3 on 2026-12-06 so an existing 0.19.3 pack can load the jar.
+The 1.20.1 Fabric target is version 1.1.0. The published loader floor is 0.19.3 so an existing 0.19.3 pack can load the jar.
 
 | Piece | Version |
 | --- | --- |

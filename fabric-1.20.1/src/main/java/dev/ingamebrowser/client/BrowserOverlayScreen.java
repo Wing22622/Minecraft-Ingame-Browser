@@ -36,6 +36,7 @@ public class BrowserOverlayScreen extends Screen {
 	private boolean trackingBrowser;
 	private int dragOffsetX;
 	private int dragOffsetY;
+	private boolean swallowChar;
 
 	public BrowserOverlayScreen(BrowserSession session) {
 		super(Component.translatable("ingame-browser.title"));
@@ -107,6 +108,21 @@ public class BrowserOverlayScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		if (LiveKeys.matchesAny(-1, -1, button)) {
+			return true;
+		}
+		if (session.hitTabs(mouseX, mouseY)) {
+			if (address != null) {
+				boolean focus = session.takeAddressFocus();
+				address.setValue(session.displayedUrl());
+				address.moveCursorToStart();
+				address.setFocused(focus);
+				if (focus) {
+					focusPage(false);
+				}
+			}
+			return true;
+		}
 		trackingBrowser = false;
 		pulse();
 		OverlayChrome.View view = session.view();
@@ -215,21 +231,12 @@ public class BrowserOverlayScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		if (isToggle(keyCode, scanCode)) {
-			session.toggleVisible();
-			session.afterHotkey(minecraft);
+		if (LiveKeys.matchesAny(keyCode, scanCode, -1)) {
+			// The client tick applies the live binding. Swallow it so the page does not type the key.
+			swallowChar = true;
 			return true;
 		}
-		if (isControl(keyCode, scanCode)) {
-			session.toggleControl();
-			session.afterHotkey(minecraft);
-			return true;
-		}
-		if (isLayoutKey(keyCode, scanCode)) {
-			session.toggleLayout();
-			refreshModeButtons();
-			return true;
-		}
+		swallowChar = false;
 		boolean addressFocused = address != null && address.isFocused();
 		if (ControlRouter.forwardsTypingToAddress(session.mode(), addressFocused)) {
 			if (isEnter(keyCode)) {
@@ -257,7 +264,7 @@ public class BrowserOverlayScreen extends Screen {
 
 	@Override
 	public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
-		if (isToggle(keyCode, scanCode) || isControl(keyCode, scanCode) || isLayoutKey(keyCode, scanCode)) {
+		if (LiveKeys.matchesAny(keyCode, scanCode, -1)) {
 			return true;
 		}
 		boolean addressFocused = address != null && address.isFocused();
@@ -273,6 +280,10 @@ public class BrowserOverlayScreen extends Screen {
 
 	@Override
 	public boolean charTyped(char codePoint, int modifiers) {
+		if (swallowChar) {
+			swallowChar = false;
+			return true;
+		}
 		boolean addressFocused = address != null && address.isFocused();
 		if (ControlRouter.forwardsTypingToAddress(session.mode(), addressFocused)) {
 			return super.charTyped(codePoint, modifiers);
@@ -293,7 +304,14 @@ public class BrowserOverlayScreen extends Screen {
 		syncAddress();
 		updateNavButtons();
 		refreshModeButtons();
-		focusPage(session.mode() == ControlRouter.Mode.INTERACT && (address == null || !address.isFocused()));
+		if (address != null && session.takeAddressFocus()) {
+			address.setValue(session.displayedUrl());
+			address.moveCursorToStart();
+			address.setFocused(true);
+			focusPage(false);
+		} else {
+			focusPage(session.mode() == ControlRouter.Mode.INTERACT && (address == null || !address.isFocused()));
+		}
 	}
 
 	private void positionControls() {
@@ -444,18 +462,6 @@ public class BrowserOverlayScreen extends Screen {
 		button.setX(x);
 		button.setY(y);
 		button.setWidth(width);
-	}
-
-	private static boolean isToggle(int key, int scan) {
-		return BrowserKeybinds.toggle != null && BrowserKeybinds.toggle.matches(key, scan);
-	}
-
-	private static boolean isLayoutKey(int key, int scan) {
-		return BrowserKeybinds.layout != null && BrowserKeybinds.layout.matches(key, scan);
-	}
-
-	private static boolean isControl(int key, int scan) {
-		return BrowserKeybinds.control != null && BrowserKeybinds.control.matches(key, scan);
 	}
 
 	private static boolean isEnter(int key) {

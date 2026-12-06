@@ -20,7 +20,10 @@ java {
 // can use the same Minecraft and MCEF calls.
 def commonDir = file('../common')
 sourceSets.main.java.srcDir(commonDir.toPath().resolve('src/main/java'))
-sourceSets.main.resources.srcDir(commonDir.toPath().resolve('src/main/resources'))
+
+loom {
+	accessWidenerPath = file('src/main/resources/ingame-browser.accesswidener')
+}
 
 repositories {
 	maven {
